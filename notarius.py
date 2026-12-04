@@ -56,6 +56,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 import urllib.request
 import wave
@@ -165,6 +166,17 @@ def log(msg: str) -> None:
             _log_fh.write(line + "\n")
         except OSError:
             pass
+
+
+def _log_thread_error(args) -> None:
+    """Without a console nobody sees a background thread's traceback; keep it in the log."""
+    if args.exc_type is SystemExit:
+        return
+    name = args.thread.name if args.thread else "a background thread"
+    log(f"error in {name}:\n" + "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
+
+
+threading.excepthook = _log_thread_error
 
 
 def _redirect_std_streams_if_windowless() -> None:
@@ -403,18 +415,41 @@ VAULT = Vault()
 
 # --------------------------------------------------------------------------- files
 
+def _tmp_for(p: Path) -> Path:
+    """A temporary name next to `p`, unique per thread so two writers never share one."""
+    return p.with_name(f"{p.name}.{os.getpid()}-{threading.get_ident()}.tmp")
+
+
+def _replace(tmp: Path, target: Path) -> None:
+    """Move `tmp` over `target`. On Windows this fails ("Access is denied") while anyone else has
+    `target` open, such as the dashboard reading meta.json, so wait for them briefly."""
+    for attempt in range(40):
+        try:
+            tmp.replace(target)
+            return
+        except PermissionError:
+            if attempt == 39:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
+
+
 def read_json(p: Path, default):
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
+    for attempt in range(20):
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except PermissionError:  # being replaced right now (Windows): try again
+            time.sleep(0.05)
+        except (OSError, ValueError):
+            return default
+    return default
 
 
 def write_json(p: Path, data) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = _tmp_for(p)
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(p)
+    _replace(tmp, p)
 
 
 def _enc(p: Path) -> Path:
@@ -439,14 +474,14 @@ def save_text(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     if VAULT.exists():
         target, data = _enc(p), VAULT.seal(text.encode("utf-8"))
-        tmp = target.with_name(target.name + ".tmp")
+        tmp = _tmp_for(target)
         tmp.write_bytes(data)
-        tmp.replace(target)
+        _replace(tmp, target)
         p.unlink(missing_ok=True)
     else:
-        tmp = p.with_name(p.name + ".tmp")
+        tmp = _tmp_for(p)
         tmp.write_text(text, encoding="utf-8")
-        tmp.replace(p)
+        _replace(tmp, p)
 
 
 def load_json(p: Path, default):
@@ -491,9 +526,9 @@ def read_voices() -> dict:
 
 def write_voices(voices: dict) -> None:
     VOICES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = VOICES_FILE.with_name(VOICES_FILE.name + ".tmp")
+    tmp = _tmp_for(VOICES_FILE)
     tmp.write_bytes(_dpapi(json.dumps(voices).encode("utf-8"), protect=True))
-    tmp.replace(VOICES_FILE)
+    _replace(tmp, VOICES_FILE)
 
 
 def migrate_storage() -> None:
@@ -2071,10 +2106,17 @@ def process(meeting_dir: Path, device: str | None = None, adopt=None) -> bool:
     except Locked:
         update_meta(meeting_dir, error="unlock the dashboard to rewrite these minutes")
         return False
+    except Exception:
+        log(f"processing {meeting_dir.name} stopped by an unexpected error; audio kept\n{traceback.format_exc()}")
+        try:
+            update_meta(meeting_dir, interrupted=True)
+        except Exception:
+            pass
+        return False
     finally:
-        update_meta(meeting_dir, processing=None, rewriting=None)
         with _state_lock:
             STATE["processing"] -= 1
+        update_meta(meeting_dir, processing=None, rewriting=None)
 
 
 def _worker_processes() -> list:
@@ -2152,12 +2194,13 @@ def recover_unfinished() -> None:
             threading.Thread(target=process, args=(d,), kwargs={"adopt": live[d.name]}, daemon=False).start()
             continue
         _resume_handoff(d).unlink(missing_ok=True)
-        if not (meta.get("processing") or meta.get("stage") or meta.get("speakers_pending")):
-            continue
+        flagged = meta.get("processing") or meta.get("stage") or meta.get("speakers_pending")
         if any(_usable(d / f) for f in TRACK_FILES) and _unfinished(d):
-            log(f"{d.name}: processing was interrupted; audio kept, it can be resumed")
-            update_meta(d, processing=None, rewriting=None, interrupted=True)
-        else:
+            # Also catches processing that never got going (no flags at all, just the audio).
+            if not meta.get("interrupted") and not meta.get("error"):
+                log(f"{d.name}: processing was interrupted; audio kept, it can be resumed")
+            update_meta(d, processing=None, rewriting=None, interrupted=None if meta.get("error") else True)
+        elif flagged:
             update_meta(d, processing=None, rewriting=None, stage=None, speakers_pending=None)
 
 
@@ -2173,6 +2216,7 @@ def finish(rec: Recording, discard: bool = False) -> None:
         write_json(_teams_handoff(rec.dir), data)
         save_json(rec.dir / "teams.json", data)
     log(f"recorded {secs / 60:.1f} min, processing")
+    update_meta(rec.dir, processing=True)  # so the meeting never looks stopped before the thread starts
     threading.Thread(target=process, args=(rec.dir,), daemon=False).start()
 
 
@@ -2216,6 +2260,8 @@ def meeting_summary(d: Path) -> dict | None:
         status = "ready"
     elif meta.get("error"):
         status = "failed"
+    elif any(_usable(d / f) for f in TRACK_FILES):
+        status = "interrupted"  # not being processed, nothing written yet: offer Resume
     else:
         status = "processing"
     done = set(read_json(d / "actions.json", {}).get("done", []))
