@@ -185,6 +185,7 @@ Meetings live in `%LOCALAPPDATA%\Notarius\Meetings\<YYYY-MM-DD_HHMMSS>\`:
 | `speakers.json` | speakers, fingerprints, names | encrypted |
 | `my_notes.md` | your notes | encrypted |
 | `actions.json` | which action items are ticked | plain (indexes only) |
+| `saved.json` | present when the meeting is saved for later (when it was saved) | plain (a timestamp only) |
 | `transcription.json` | checkpoint for resuming, only until processed | encrypted, then deleted |
 | `mic.wav`, `others.wav` | audio, only until completely processed | plain, then deleted |
 
@@ -243,7 +244,7 @@ title, your name as author and the Notarius version. The logo is drawn from the 
 | POST | `/api/auth/setup`, `/login`, `/logout`, `/recover`, `/change`, `/recovery-key` | PIN lifecycle |
 | GET | `/api/status` | watching / recording / processing / paused, and the current step (no PIN needed for the first four) |
 | GET | `/api/meetings`, `/api/meetings/<id>`, `/api/search?q=` | meetings |
-| PUT | `/api/meetings/<id>/my_notes`, `/actions`, `/api/days/<date>`, `/api/settings` | edits |
+| PUT | `/api/meetings/<id>/my_notes`, `/actions`, `/saved`, `/api/days/<date>`, `/api/settings` | edits |
 | POST | `/api/meetings/<id>/speakers`, `/rewrite`, `/retry` (also resumes), `/api/pause` (also holds processing) | actions |
 | GET | `/api/export.docx?ids=`, `/api/export.pdf?ids=` | exports |
 

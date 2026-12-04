@@ -142,7 +142,8 @@ your PIN.
 - **Status:** green while it listens for Teams, red with a timer while it records, amber while it
   writes the minutes (with what it's doing). **Pause** sits right next to it and does the same as in
   the tray.
-- **Meetings** and **Action items**, the two pages. The counts show new minutes and open items.
+- **Meetings**, **Action items** and **Saved**, the three pages. The counts show new minutes, open
+  items and saved meetings.
 - **Calendar:** dots mark days with meetings. Click a day, or **drag across days** to pick a range;
   **Show all** clears it.
 - **Take the tour** replays the guided tour.
@@ -152,7 +153,8 @@ your PIN.
 
 **Meetings.** Your meetings, newest first, grouped by day. Each shows its time and length, a short
 summary, its topics, who spoke, and how many action items are done. A **blue dot** marks minutes
-you haven't opened yet. Use **All / Today / This week / This month** to narrow the list, and
+you haven't opened yet, and a **bookmark** the ones you've saved (point at a meeting and click
+the bookmark to save it without opening it). Use **All / Today / This week / This month** to narrow the list, and
 **Export** to put every meeting in the list into one Word or PDF document. On the right: the open
 action items and a notes box for the day.
 
@@ -166,10 +168,14 @@ action items and a notes box for the day.
 - **Action items:** a checklist.
 - **People:** who spoke and for how long. See [section 5](#5-people-and-speaker-names).
 - **My notes:** your own notes, saved automatically and included in exports.
+- **Save** keeps the meeting under **Saved** to come back to later; click it again to remove it.
 - **Copy** to paste the minutes into Teams chat, Outlook or Word, or **Export** to Word or PDF.
 
 **Action items.** Every action item from every meeting, grouped by meeting. Choose **Mine** to see
 only yours, and **All** to include the ones already done.
+
+**Saved.** The meetings you've saved for later, most recently saved first. They also appear at the
+top of **Ctrl+K** before you type anything.
 
 ## 5. People and speaker names
 

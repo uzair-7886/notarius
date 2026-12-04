@@ -226,6 +226,11 @@ kbd { font: 500 11px/1 var(--font); color: var(--muted); border: 1px solid var(-
 .new-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .mrow.unread .mrow-title .t { font-weight: 700; }
 .mrow-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-top: 1px; }
+.save-tog { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -4px -6px 0 0; border-radius: var(--r-sm); color: var(--faint); opacity: 0; transition: opacity .12s, background .12s, color .12s; }
+.mrow:hover .save-tog, .mrow:focus-visible .save-tog, .save-tog.on { opacity: 1; }
+.save-tog:hover { background: var(--active); color: var(--text); }
+.save-tog.on, .btn.saved svg { color: var(--accent); }
+.save-tog svg { width: 15px; height: 15px; }
 .progress { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .progress i { width: 34px; height: 4px; border-radius: 4px; background: var(--active); overflow: hidden; position: relative; }
 .progress i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--ok); border-radius: 4px; }
@@ -537,6 +542,8 @@ body.print .md tr { break-inside: avoid; }
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Meetings<span class="nav-count" id="count-meetings"></span></button>
       <button class="nav-item" id="nav-actions" data-page="actions" type="button">
         <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg>Action items<span class="nav-count" id="count-actions"></span></button>
+      <button class="nav-item" id="nav-saved" data-page="saved" type="button">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/></svg>Saved<span class="nav-count" id="count-saved"></span></button>
     </nav>
     <div class="cal" id="mini-cal">
       <div class="cal-head">
@@ -736,6 +743,8 @@ const ICON = {
   note: sv('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
   search: sv('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 2),
   x: sv('<path d="M6 6l12 12M18 6 6 18"/>', 2.2),
+  bookmark: sv('<path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/>'),
+  bookmarked: '<svg class="i" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/></svg>',
   spark: sv('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
   pause: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>',
   play: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z"/></svg>',
@@ -850,6 +859,7 @@ function renderSidebar() {
   const fresh = S.meetings.filter(isNew).length, cm = $("#count-meetings");
   cm.textContent = fresh ? `${fresh} new` : S.meetings.length || ""; cm.classList.toggle("hot", fresh > 0);
   const ca = $("#count-actions"); ca.textContent = open || ""; ca.classList.toggle("hot", open > 0);
+  $("#count-saved").textContent = S.meetings.filter((m) => m.saved).length || "";
   const name = myName() || "You";
   const me = $("#me-avatar"); me.textContent = initials(name); me.style.setProperty("--c", "#4f46e5"); me.title = name;
   $("#me-name").textContent = name;
@@ -933,6 +943,7 @@ function renderMain() {
   renderSidebar();
   if (S.meetingId) return renderMeeting();
   if (S.page === "actions") return renderActions();
+  if (S.page === "saved") return renderSaved();
   return renderMeetings();
 }
 function exportMenu(ids, label = "Export") {
@@ -1017,7 +1028,7 @@ function meetingRow(m) {
       ${sum ? `<div class="mrow-sum">${sum}</div>` : ""}
       ${topics ? `<div class="topics">${topics}</div>` : ""}
       ${who || extra ? `<div class="mrow-meta">${who}${extra}</div>` : ""}</div>
-    <div class="mrow-side">${total ? `<span class="progress" title="${done} of ${total} action items done"><i style="--p:${Math.round(100 * done / total)}%"></i>${done}/${total}</span>` : ""}</div>
+    <div class="mrow-side">${saveToggle(m)}${total ? `<span class="progress" title="${done} of ${total} action items done"><i style="--p:${Math.round(100 * done / total)}%"></i>${done}/${total}</span>` : ""}</div>
   </button>`;
 }
 function homeRail(ms) {
@@ -1044,6 +1055,32 @@ async function wireDayNotes() {
       const st = $("#daynotes-state"); if (st) st.textContent = ok ? "Saved" : "Couldn't save";
     }, 500);
   };
+}
+
+// ---------- saved meetings (bookmarked to come back to later)
+function saveToggle(m) {
+  const t = m.saved ? "Remove from Saved" : "Save for later";
+  return `<span class="save-tog ${m.saved ? "on" : ""}" role="button" data-save="${m.id}" title="${t}" aria-label="${t}">${m.saved ? ICON.bookmarked : ICON.bookmark}</span>`;
+}
+function renderSaved() {
+  const ms = filteredMeetings().filter((m) => m.saved).sort((a, b) => b.saved.localeCompare(a.saved));
+  const ready = ms.filter((m) => m.status === "ready").map((m) => m.id);
+  let html = `<div class="page narrow"><header class="ph"><div><h1>Saved</h1>
+      <div class="ph-sub">${S.sel ? esc(selectionTitle()) + " · " : ""}${plural(ms.length, "meeting")}, most recently saved first</div></div>
+    <div class="ph-tools">${filterChip()}${exportMenu(ready)}</div></header>`;
+  if (!ms.length) html += `<div class="card empty"><div class="ill">${ICON.bookmark}</div><b>${S.meetings.some((m) => m.saved) ? "No saved meetings in this range" : "Nothing saved yet"}</b>
+    <p>${S.meetings.some((m) => m.saved) ? `Pick another day, or <button type="button" class="linkbtn" data-range="all">show all saved meetings</button>.` : "Save a meeting to keep it here for later: click the bookmark on a meeting, or Save at the top of its minutes."}</p></div>`;
+  else html += `<div class="mlist">${ms.map(meetingRow).join("")}</div>`;
+  $("#main").innerHTML = html + `</div>`;
+}
+async function toggleSaved(id) {
+  const m = S.meetings.find((x) => x.id === id); if (!m) return;
+  const was = m.saved, now = was ? null : `${ymd(new Date())}T${new Date().toTimeString().slice(0, 8)}`;  // local, like the server
+  const apply = (v) => { m.saved = v; if (S.meeting && S.meeting.id === id) S.meeting.saved = v; S.meetingId ? (renderSidebar(), renderMeeting()) : renderMain(); };
+  apply(now);
+  const r = await api(`/api/meetings/${id}/saved`, { method: "PUT", body: JSON.stringify({ saved: !was }) });
+  if (!r.ok) { apply(was); return toast("Couldn't save that. Is Notarius running?"); }
+  toast(now ? "Saved. Find it under Saved in the sidebar." : "Removed from Saved.");
 }
 
 // ---------- action items page
@@ -1088,10 +1125,10 @@ function renderMeeting() {
   const named = [...new Set(people.filter((p) => p.id === "ME" || p.name).map(speakerName))];
   const unnamed = people.filter((p) => p.id !== "ME" && !p.name).length;
   const acts = m.actions || [];
-  const back = S.page === "actions" ? "Action items" : "Meetings";
+  const back = S.page === "actions" ? "Action items" : S.page === "saved" ? "Saved" : "Meetings";
   let html = `<div class="page narrow"><div class="crumbs"><button type="button" id="back">${ICON.chevLeft}${back}</button></div>
     <div class="m-head"><h1>${esc(m.title || "Teams meeting")}</h1>
-      <div class="ph-tools">${m.notes ? `<button type="button" class="btn" id="copy">${ICON.copy}Copy</button>${exportMenu([m.id])}` : ""}</div></div>
+      <div class="ph-tools"><button type="button" class="btn ${m.saved ? "saved" : ""}" data-save="${m.id}" aria-pressed="${!!m.saved}" title="${m.saved ? "Remove from Saved" : "Keep this meeting under Saved to come back to later"}">${m.saved ? ICON.bookmarked + "Saved" : ICON.bookmark + "Save"}</button>${m.notes ? `<button type="button" class="btn" id="copy">${ICON.copy}Copy</button>${exportMenu([m.id])}` : ""}</div></div>
     <div class="m-meta"><span class="mi">${ICON.cal}${esc(fmtDay(m.date, { weekday: "long", day: "numeric", month: "long" }))}</span>
       <span class="mi">${ICON.clock}${m.start}${m.end ? "–" + m.end : ""}${m.duration_min ? " · " + m.duration_min + " min" : ""}</span>
       ${named.length ? `<span class="mi">${avatarStack(named, 5)}<span class="people-names">${esc(named.slice(0, 4).join(", "))}${named.length > 4 ? ` +${named.length - 4}` : ""}</span></span>` : ""}
@@ -1249,8 +1286,10 @@ function renderPalette(results, q) {
   let html = "";
   if (!q) {
     const recent = [...S.meetings].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 7);
-    html = recent.length ? `<div class="pal-sec">Recent meetings</div>` + recent.map((m) => palItem(m, m.summary ? esc(m.summary) : "", "minutes", ICON.doc)).join("")
-      : `<div class="pal-empty">No meetings yet.</div>`;
+    const saved = S.meetings.filter((m) => m.saved).sort((a, b) => b.saved.localeCompare(a.saved)).slice(0, 5);
+    html = (saved.length ? `<div class="pal-sec">Saved</div>` + saved.map((m) => palItem(m, m.summary ? esc(m.summary) : "", "minutes", ICON.bookmarked)).join("") : "")
+      + (recent.length ? `<div class="pal-sec">Recent meetings</div>` + recent.map((m) => palItem(m, m.summary ? esc(m.summary) : "", "minutes", ICON.doc)).join("")
+      : `<div class="pal-empty">No meetings yet.</div>`);
   } else {
     const titles = S.meetings.filter((m) => (m.title || "").toLowerCase().includes(ql) || (m.people || []).some((p) => p.toLowerCase().includes(ql)))
       .sort((a, b) => b.id.localeCompare(a.id)).slice(0, 6);
@@ -1301,6 +1340,8 @@ document.addEventListener("click", async (e) => {
   const menuBtn = e.target.closest("[data-menu]");
   $$(".menu").forEach((mn) => { if (!menuBtn || mn !== menuBtn.nextElementSibling) mn.hidden = true; });
   if (menuBtn) { if (!menuBtn.disabled) menuBtn.nextElementSibling.hidden = !menuBtn.nextElementSibling.hidden; return; }
+  const bm = e.target.closest("[data-save]");
+  if (bm) { e.preventDefault(); e.stopPropagation(); return toggleSaved(bm.dataset.save); }
   const open = e.target.closest("[data-open]");
   if (open) { e.preventDefault(); return openMeeting(open.dataset.open, open.dataset.tab || "minutes"); }
   const ex = e.target.closest("[data-export]");
@@ -1576,6 +1617,7 @@ const TOUR = [
   { sel: "#main", title: "Your meetings", text: "Every meeting with a short summary, newest first. Open one for the full minutes, the transcript, who spoke, and your own notes." },
   { sel: "#search-btn", title: "Search everything", text: "Press Ctrl+K anywhere to find any word across all minutes, transcripts and your notes." },
   { sel: "#nav-actions", title: "Action items", text: "Every action item from every meeting in one list. Tick them off as you finish them, or show only yours." },
+  { sel: "#nav-saved", title: "Saved for later", text: "Bookmark a meeting you want to come back to. Saved meetings stay together here." },
   { sel: "#mini-cal", title: "Jump to a day", text: "Dots mark days with meetings. Click a day, or drag across several days to see them together." },
   { sel: "#user-row", title: "Settings, theme and lock", text: "Your name and languages, light or dark, and Lock, which hides everything until you enter your PIN." },
   { sel: "#tour-btn", title: "That's the tour", text: "Click this button any time to see it again." },

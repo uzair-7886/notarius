@@ -2265,6 +2265,7 @@ def meeting_summary(d: Path) -> dict | None:
     else:
         status = "processing"
     done = set(read_json(d / "actions.json", {}).get("done", []))
+    saved = read_json(d / "saved.json", {}).get("at")
     actions = [{**a, "i": i, "done": i in done} for i, a in enumerate(parse_actions(notes))]
     topics = [ln[4:].strip() for ln in lines if ln.startswith("### ")]
     speakers = load_json(d / "speakers.json", {})
@@ -2273,7 +2274,7 @@ def meeting_summary(d: Path) -> dict | None:
         "id": d.name, "date": f"{started:%Y-%m-%d}", "start": f"{started:%H:%M}",
         "end": f"{started + dt.timedelta(seconds=dur):%H:%M}" if dur else None,
         "duration_min": max(1, round(dur / 60)) if dur else None, "title": title, "summary": summary,
-        "status": status, "error": meta.get("error"), "language": minutes_language(d),
+        "status": status, "error": meta.get("error"), "language": minutes_language(d), "saved": saved,
         "speakers_pending": bool(meta.get("speakers_pending")), "rewriting": meta.get("rewriting"),
         **work_state(d, meta),
         "has_my_notes": bool((load_text(d / "my_notes.md") or "").strip()),
@@ -2985,6 +2986,12 @@ class _Handler(BaseHTTPRequestHandler):
             if len(api) == 3 and api[0] == "meetings" and (d := self._meeting_dir(api[1])):
                 if api[2] == "my_notes":
                     save_text(d / "my_notes.md", self._body().decode("utf-8"))
+                    return self._send(200, {"ok": True})
+                if api[2] == "saved":  # bookmark it to come back to later
+                    if self._json_body().get("saved"):
+                        write_json(d / "saved.json", {"at": dt.datetime.now().isoformat(timespec="seconds")})
+                    else:
+                        (d / "saved.json").unlink(missing_ok=True)
                     return self._send(200, {"ok": True})
                 if api[2] == "actions":
                     done = sorted({int(i) for i in self._json_body().get("done", []) if str(i).isdigit()})
