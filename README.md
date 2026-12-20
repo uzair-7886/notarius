@@ -5,6 +5,9 @@
 <p align="center"><b>Minutes of your Microsoft Teams meetings, taken on your own laptop.</b><br>
 Named after the <i>notarii</i>, the scribes of ancient Rome who wrote down every word said in a meeting.</p>
 
+<p align="center"><a href="docs/media/notarius-demo.mp4"><img src="docs/media/notarius-demo-poster.jpg" width="800" alt="Notarius demo video (3 minutes): click to watch"></a><br>
+<sub><b>▶ Watch the 3-minute demo</b> (draft)</sub></p>
+
 Notarius runs in the Windows tray. When you join a Teams call it starts recording; when you leave,
 it transcribes the call on your laptop and writes **minutes of meeting with action items**. No bot
 joins the call, and nobody has to send you the transcript.
